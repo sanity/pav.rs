@@ -464,17 +464,22 @@ fn isotonic<T: Coordinate>(points: &[Point<T>], direction: Direction) -> Vec<Poi
             .collect(),
     };
 
-    // Sort the points by x, and if x is equal, sort by y descending to ensure that points with the same x
-    // get merged.
+    // Sort the points by x, and if x is equal, order y so that points with the same x
+    // violate the direction check and get merged.
     merged_points.sort_by(|a, b| {
         a.x()
             .partial_cmp(b.x())
             .unwrap_or(std::cmp::Ordering::Equal)
-            .then(
-                b.y()
+            .then_with(|| match direction {
+                Direction::Ascending => b
+                    .y()
                     .partial_cmp(a.y())
                     .unwrap_or(std::cmp::Ordering::Equal),
-            )
+                Direction::Descending => a
+                    .y()
+                    .partial_cmp(b.y())
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            })
     });
 
     let iso_points =
@@ -672,5 +677,29 @@ mod tests {
             regression.get_points_sorted().is_empty(),
             "Expected empty regression after removing all points"
         );
+    }
+
+    #[test]
+    fn test_descending_merges_same_x() {
+        let points = &[
+            Point::new(0.0, 5.0),
+            Point::new(1.0, 3.0),
+            Point::new(1.0, 1.0),
+            Point::new(2.0, 0.0),
+        ];
+
+        let regression = IsotonicRegression::new_descending(points).unwrap();
+        let sorted = regression.get_points_sorted();
+        assert_eq!(sorted.len(), 3);
+        assert_eq!(*sorted[0].x(), 0.0);
+        assert_eq!(*sorted[0].y(), 5.0);
+        assert_eq!(*sorted[1].x(), 1.0);
+        assert_eq!(*sorted[1].y(), 2.0);
+        assert_eq!(sorted[1].weight(), 2.0);
+        assert_eq!(*sorted[2].x(), 2.0);
+        assert_eq!(*sorted[2].y(), 0.0);
+
+        let y = regression.interpolate(1.0).unwrap();
+        assert_eq!(y, 2.0);
     }
 }
